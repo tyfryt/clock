@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Часы - Clock</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="app">
+        <header class="header">
+            <div><h1>Clock</h1><p>Интерактивные часы</p></div>
+            <time id="today"></time>
+        </header>
+
+        <section class="panel clock-panel">
+            <div class="section-head">
+                <h2>Циферблат</h2>
+                <div class="segmented">
+                    <button id="analogBtn" class="selected">Аналоговый</button>
+                    <button id="digitalBtn">Цифровой</button>
+                </div>
+            </div>
+            <div id="analogView"><canvas id="clockCanvas" width="400" height="400"></canvas></div>
+            <div id="digitalView" hidden>
+                <div id="digitalTime" class="digital-time">00:00:00</div>
+                <div id="digitalDate" class="digital-date"></div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Цветовая тема</h2>
+            <p class="hint">Выберите цветовую тему для часов:</p>
+            <div class="themes">
+                <button class="theme-dot active" data-theme="midnight" aria-label="Темная" aria-pressed="true"></button>
+                <button class="theme-dot" data-theme="light" aria-label="Светлая" aria-pressed="false"></button>
+                <button class="theme-dot" data-theme="ocean" aria-label="Океан" aria-pressed="false"></button>
+                <button class="theme-dot" data-theme="forest" aria-label="Лес" aria-pressed="false"></button>
+                <button class="theme-dot" data-theme="sunset" aria-label="Закат" aria-pressed="false"></button>
+            </div>
+            <p id="themeName" class="hint">Темная</p>
+        </section>
+
+        <section class="panel">
+            <h2>Секундомер</h2>
+            <div id ="stopwatch" class="digital-time stopwatch">00:00.00</div>
+            <div class="stopwatch-controls">
+                <button id="swStart" class="primary">Старт</button>
+                <button id="swLap" class="secondary">Круг</button>
+                <button id="swReset" class="secondary">Сброс</button>
+            </div>
+            <ol id="laps" class="laps"></ol>
+        </section>
+    </main>
+    <script src="script.js"></script>
+</body>
+</html>
