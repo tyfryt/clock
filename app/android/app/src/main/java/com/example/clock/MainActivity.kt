@@ -1,6 +1,7 @@
 
 package com.example.clock
 
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -114,8 +115,10 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
 
+        // Переключение аналоговых и цифровых часов
         val modeButton = Button(this).apply {
             text = "Переключить режим"
+
             setOnClickListener {
                 digitalMode = !digitalMode
 
@@ -127,6 +130,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Переключение цветовых тем
         val themeButton = Button(this).apply {
             text = "Цветовая тема: ${themeNames[themeIndex]}"
 
@@ -146,6 +150,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Кнопка открытия будильника
+        val alarmButton = Button(this).apply {
+            text = "Будильник"
+
+            setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, AlarmActivity::class.java)
+                )
+            }
+        }
+
+        // Секундомер
         val stopwatchTitle = TextView(this).apply {
             text = "Секундомер"
             textSize = 24f
@@ -178,6 +194,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Запись круга
         val lapButton = Button(this).apply {
             text = "Круг"
 
@@ -200,6 +217,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Сброс секундомера
         val resetButton = Button(this).apply {
             text = "Сброс"
 
@@ -221,6 +239,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
+        // Добавление элементов на экран
         root.addView(title)
         root.addView(dateText)
 
@@ -235,6 +254,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(digitalTime)
         root.addView(modeButton)
         root.addView(themeButton)
+        root.addView(alarmButton)
         root.addView(stopwatchTitle)
         root.addView(stopwatchText)
         root.addView(startButton)
@@ -250,6 +270,7 @@ class MainActivity : AppCompatActivity() {
         handler.post(clockUpdater)
     }
 
+    // Формат времени секундомера
     private fun formatStopwatch(time: Long): String {
         val minutes = time / 60000
         val seconds = (time / 1000) % 60
@@ -270,6 +291,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(stopwatchUpdater)
     }
 
+    // Аналоговые часы
     inner class ClockView(context: android.content.Context) : View(context) {
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -301,6 +323,7 @@ class MainActivity : AppCompatActivity() {
 
             canvas.drawCircle(centerX, centerY, radius, paint)
 
+            // Деления циферблата
             for (i in 0 until 60) {
                 val angle = Math.toRadians(i * 6.0 - 90)
 
@@ -320,6 +343,7 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawLine(x1, y1, x2, y2, paint)
             }
 
+            // Цифры от 1 до 12
             paint.style = Paint.Style.FILL
             paint.textSize = radius * 0.13f
             paint.textAlign = Paint.Align.CENTER
@@ -338,6 +362,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
+            // Получение текущего времени
             val calendar = Calendar.getInstance()
 
             val hour = calendar.get(Calendar.HOUR)
@@ -345,23 +370,28 @@ class MainActivity : AppCompatActivity() {
             val second = calendar.get(Calendar.SECOND)
 
             val secondAngle = Math.toRadians(second * 6.0 - 90)
+
             val minuteAngle = Math.toRadians(
                 minute * 6.0 + second * 0.1 - 90
             )
+
             val hourAngle = Math.toRadians(
                 hour * 30.0 + minute * 0.5 - 90
             )
 
+            // Часовая стрелка
             drawHand(
                 canvas, centerX, centerY,
                 hourAngle, radius * 0.48f, 9f, textColor
             )
 
+            // Минутная стрелка
             drawHand(
                 canvas, centerX, centerY,
                 minuteAngle, radius * 0.68f, 6f, textColor
             )
 
+            // Секундная стрелка
             drawHand(
                 canvas, centerX, centerY,
                 secondAngle, radius * 0.78f, 3f, accentColor
@@ -371,6 +401,7 @@ class MainActivity : AppCompatActivity() {
             canvas.drawCircle(centerX, centerY, 9f, paint)
         }
 
+        // Отрисовка стрелок
         private fun drawHand(
             canvas: Canvas,
             x: Float,
