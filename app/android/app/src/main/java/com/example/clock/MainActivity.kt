@@ -33,9 +33,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var lapsContainer: LinearLayout
     private lateinit var root: LinearLayout
     private lateinit var startButton: Button
+    private lateinit var themeButton: Button
+    private lateinit var formatButton: Button
+    private lateinit var title: TextView
 
     private var digitalMode = false
     private var themeIndex = 0
+    private var use24HourFormat = true
+
+    private val preferences by lazy {
+        getSharedPreferences("clock_settings", MODE_PRIVATE)
+    }
 
     private val themes = listOf(
         intArrayOf(Color.rgb(25, 30, 45), Color.WHITE, Color.CYAN),
@@ -60,8 +68,14 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             val now = Date()
 
+            val timePattern = if (use24HourFormat) {
+                "HH:mm:ss"
+            } else {
+                "hh:mm:ss a"
+            }
+
             digitalTime.text =
-                SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
+                SimpleDateFormat(timePattern, Locale.getDefault()).format(now)
 
             dateText.text =
                 SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(now)
@@ -86,32 +100,46 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Загружаем сохранённые настройки
+        themeIndex = preferences.getInt("theme_index", 0)
+        use24HourFormat = preferences.getBoolean("24_hour_format", true)
+
+        if (themeIndex !in themes.indices) {
+            themeIndex = 0
+        }
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 30, 24, 24)
             setBackgroundColor(themes[themeIndex][0])
         }
 
-        val title = TextView(this).apply {
+        title = TextView(this).apply {
             text = "CLOCK"
             textSize = 30f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(themes[themeIndex][1])
             typeface = Typeface.DEFAULT_BOLD
         }
 
         dateText = TextView(this).apply {
             textSize = 18f
             gravity = Gravity.CENTER
-            setTextColor(Color.LTGRAY)
+            setTextColor(themes[themeIndex][1])
         }
 
-        clockView = ClockView(this)
+        clockView = ClockView(this).apply {
+            setColors(
+                themes[themeIndex][0],
+                themes[themeIndex][1],
+                themes[themeIndex][2]
+            )
+        }
 
         digitalTime = TextView(this).apply {
-            textSize = 42f
+            textSize = 38f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(themes[themeIndex][1])
             visibility = View.GONE
         }
 
@@ -131,26 +159,27 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Переключение цветовых тем
-        val themeButton = Button(this).apply {
-            text = "Цветовая тема: ${themeNames[themeIndex]}"
-
+        themeButton = Button(this).apply {
             setOnClickListener {
                 themeIndex = (themeIndex + 1) % themes.size
-                val theme = themes[themeIndex]
-
-                root.setBackgroundColor(theme[0])
-                digitalTime.setTextColor(theme[1])
-                dateText.setTextColor(theme[1])
-                title.setTextColor(theme[1])
-                stopwatchText.setTextColor(theme[1])
-
-                clockView.setColors(theme[0], theme[1], theme[2])
-
-                text = "Цветовая тема: ${themeNames[themeIndex]}"
+                saveSettings()
+                applyTheme()
             }
         }
 
-        // Кнопка открытия будильника
+        // Переключение формата времени
+        formatButton = Button(this).apply {
+            setOnClickListener {
+                use24HourFormat = !use24HourFormat
+                saveSettings()
+                updateFormatButton()
+                updateClockText()
+            }
+        }
+
+        updateFormatButton()
+
+        // Кнопка будильника
         val alarmButton = Button(this).apply {
             text = "Будильник"
 
@@ -166,14 +195,14 @@ class MainActivity : AppCompatActivity() {
             text = "Секундомер"
             textSize = 24f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(themes[themeIndex][1])
         }
 
         stopwatchText = TextView(this).apply {
             text = "00:00.00"
             textSize = 36f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(themes[themeIndex][1])
         }
 
         startButton = Button(this).apply {
@@ -186,7 +215,9 @@ class MainActivity : AppCompatActivity() {
                     handler.post(stopwatchUpdater)
                     text = "Пауза"
                 } else {
-                    elapsedTime += System.currentTimeMillis() - stopwatchStart
+                    elapsedTime +=
+                        System.currentTimeMillis() - stopwatchStart
+
                     stopwatchRunning = false
                     handler.removeCallbacks(stopwatchUpdater)
                     text = "Продолжить"
@@ -239,7 +270,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        // Добавление элементов на экран
+        // Размещение элементов
         root.addView(title)
         root.addView(dateText)
 
@@ -254,6 +285,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(digitalTime)
         root.addView(modeButton)
         root.addView(themeButton)
+        root.addView(formatButton)
         root.addView(alarmButton)
         root.addView(stopwatchTitle)
         root.addView(stopwatchText)
@@ -267,10 +299,64 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(scrollView)
 
+        applyTheme()
+        updateClockText()
+
         handler.post(clockUpdater)
     }
 
-    // Формат времени секундомера
+    // Сохранение настроек
+    private fun saveSettings() {
+        preferences.edit()
+            .putInt("theme_index", themeIndex)
+            .putBoolean("24_hour_format", use24HourFormat)
+            .apply()
+    }
+
+    // Обновление подписи кнопки формата
+    private fun updateFormatButton() {
+        formatButton.text = if (use24HourFormat) {
+            "Формат времени: 24 часа"
+        } else {
+            "Формат времени: 12 часов"
+        }
+    }
+
+    // Обновление цифрового времени
+    private fun updateClockText() {
+        val pattern = if (use24HourFormat) {
+            "HH:mm:ss"
+        } else {
+            "hh:mm:ss a"
+        }
+
+        digitalTime.text =
+            SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
+    }
+
+    // Применение выбранной темы
+    private fun applyTheme() {
+        val theme = themes[themeIndex]
+
+        root.setBackgroundColor(theme[0])
+        title.setTextColor(theme[1])
+        dateText.setTextColor(theme[1])
+        digitalTime.setTextColor(theme[1])
+        stopwatchText.setTextColor(theme[1])
+
+        themeButton.text = "Цветовая тема: ${themeNames[themeIndex]}"
+
+        clockView.setColors(theme[0], theme[1], theme[2])
+
+        for (i in 0 until lapsContainer.childCount) {
+            val child = lapsContainer.getChildAt(i)
+            if (child is TextView) {
+                child.setTextColor(theme[1])
+            }
+        }
+    }
+
+    // Формат секундомера
     private fun formatStopwatch(time: Long): String {
         val minutes = time / 60000
         val seconds = (time / 1000) % 60
@@ -291,7 +377,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(stopwatchUpdater)
     }
 
-    // Аналоговые часы
+    // Отрисовка аналоговых часов
     inner class ClockView(context: android.content.Context) : View(context) {
 
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -343,7 +429,7 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawLine(x1, y1, x2, y2, paint)
             }
 
-            // Цифры от 1 до 12
+            // Цифры на циферблате
             paint.style = Paint.Style.FILL
             paint.textSize = radius * 0.13f
             paint.textAlign = Paint.Align.CENTER
@@ -362,7 +448,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
-            // Получение текущего времени
             val calendar = Calendar.getInstance()
 
             val hour = calendar.get(Calendar.HOUR)
@@ -398,10 +483,10 @@ class MainActivity : AppCompatActivity() {
             )
 
             paint.color = accentColor
+            paint.style = Paint.Style.FILL
             canvas.drawCircle(centerX, centerY, 9f, paint)
         }
 
-        // Отрисовка стрелок
         private fun drawHand(
             canvas: Canvas,
             x: Float,
