@@ -3,6 +3,7 @@ package com.example.clock
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
@@ -15,29 +16,29 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 class AlarmActivity : AppCompatActivity() {
 
-    private var selectedHour = 7
+    private var selectedHour = 8
     private var selectedMinute = 0
 
-    private lateinit var alarmText: TextView
+    private lateinit var timeText: TextView
+    private lateinit var statusText: TextView
+
+    private val prefs by lazy {
+        getSharedPreferences("alarm_settings", Context.MODE_PRIVATE)
+    }
 
     private val notificationPermission =
-        registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { granted ->
-            if (granted) {
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
                 Toast.makeText(
                     this,
-                    "Разрешение на уведомления получено",
-                    Toast.LENGTH_SHORT
-                ).show()
-            } else {
-                Toast.makeText(
-                    this,
-                    "Уведомления отключены. Разрешение можно выдать в настройках.",
+                    "Разрешение на уведомления не предоставлено",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -46,86 +47,97 @@ class AlarmActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        createNotificationChannel()
-        requestNotificationPermission()
+        selectedHour = prefs.getInt("hour", 8)
+        selectedMinute = prefs.getInt("minute", 0)
 
+        createInterface()
+        updateStatus()
+        requestNotificationPermission()
+    }
+
+    private fun createInterface() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
             setPadding(40, 60, 40, 40)
         }
 
         val title = TextView(this).apply {
-            text = "БУДИЛЬНИК"
+            text = "Будильник"
             textSize = 28f
-            gravity = android.view.Gravity.CENTER
         }
 
-        alarmText = TextView(this).apply {
-            text = "Будильник не установлен"
-            textSize = 22f
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 40, 0, 40)
+        timeText = TextView(this).apply {
+            textSize = 36f
+            setPadding(0, 40, 0, 20)
+        }
+
+        statusText = TextView(this).apply {
+            textSize = 16f
+            setPadding(0, 10, 0, 30)
         }
 
         val chooseButton = Button(this).apply {
             text = "Выбрать время"
-
-            setOnClickListener {
-                TimePickerDialog(
-                    this@AlarmActivity,
-                    { _, hour, minute ->
-                        selectedHour = hour
-                        selectedMinute = minute
-
-                        alarmText.text = String.format(
-                            "Выбрано время: %02d:%02d",
-                            hour,
-                            minute
-                        )
-                    },
-                    selectedHour,
-                    selectedMinute,
-                    true
-                ).show()
-            }
+            setOnClickListener { showTimePicker() }
         }
 
         val setButton = Button(this).apply {
             text = "Установить будильник"
-
-            setOnClickListener {
-                setAlarm()
-            }
+            setOnClickListener { setAlarm() }
         }
 
         val cancelButton = Button(this).apply {
             text = "Отменить будильник"
-
-            setOnClickListener {
-                cancelAlarm()
-            }
+            setOnClickListener { cancelAlarm() }
         }
 
         layout.addView(title)
-        layout.addView(alarmText)
+        layout.addView(timeText)
+        layout.addView(statusText)
         layout.addView(chooseButton)
         layout.addView(setButton)
         layout.addView(cancelButton)
 
         setContentView(layout)
+        updateTimeText()
     }
 
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermission.launch(
-                    Manifest.permission.POST_NOTIFICATIONS
+    private fun showTimePicker() {
+        TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                selectedHour = hour
+                selectedMinute = minute
+                updateTimeText()
+            },
+            selectedHour,
+            selectedMinute,
+            true
+        ).show()
+    }
+
+    private fun updateTimeText() {
+        timeText.text = String.format(
+            Locale.getDefault(),
+            "%02d:%02d",
+            selectedHour,
+            selectedMinute
+        )
+    }
+
+    private fun updateStatus() {
+        val enabled = prefs.getBoolean("enabled", false)
+        statusText.text = if (enabled) {
+            "Будильник сохранён: ${
+                String.format(
+                    Locale.getDefault(),
+                    "%02d:%02d",
+                    prefs.getInt("hour", 8),
+                    prefs.getInt("minute", 0)
                 )
-            }
+            }"
+        } else {
+            "Будильник не установлен"
         }
     }
 
@@ -141,79 +153,81 @@ class AlarmActivity : AppCompatActivity() {
             }
         }
 
-        val intent = Intent(this, AlarmReceiver::class.java)
+        prefs.edit()
+            .putInt("hour", selectedHour)
+            .putInt("minute", selectedMinute)
+            .putBoolean("enabled", true)
+            .apply()
 
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
-            this,
-            100,
-            intent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
-                    android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val alarmManager =
-            getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
-            pendingIntent
-        )
-
-        alarmText.text = String.format(
-            "Будильник установлен на %02d:%02d",
-            selectedHour,
-            selectedMinute
-        )
+        scheduleAlarm(calendar.timeInMillis)
 
         Toast.makeText(
             this,
             "Будильник установлен",
             Toast.LENGTH_SHORT
         ).show()
+
+        updateStatus()
+    }
+
+    private fun scheduleAlarm(timeInMillis: Long) {
+        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+
+        val intent = Intent(this, AlarmReceiver::class.java)
+
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            200,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            timeInMillis,
+            pendingIntent
+        )
     }
 
     private fun cancelAlarm() {
+        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+
         val intent = Intent(this, AlarmReceiver::class.java)
 
-        val pendingIntent = android.app.PendingIntent.getBroadcast(
+        val pendingIntent = PendingIntent.getBroadcast(
             this,
-            100,
+            200,
             intent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
-                    android.app.PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val alarmManager =
-            getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
         alarmManager.cancel(pendingIntent)
+        pendingIntent.cancel()
 
-        alarmText.text = "Будильник отменён"
+        prefs.edit()
+            .putBoolean("enabled", false)
+            .apply()
 
         Toast.makeText(
             this,
             "Будильник отменён",
             Toast.LENGTH_SHORT
         ).show()
+
+        updateStatus()
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = android.app.NotificationChannel(
-                "clock_alarm",
-                "Будильник",
-                android.app.NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Уведомления приложения Clock"
-            }
-
-            val manager =
-                getSystemService(
-                    android.app.NotificationManager::class.java
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermission.launch(
+                    Manifest.permission.POST_NOTIFICATIONS
                 )
-
-            manager.createNotificationChannel(channel)
+            }
         }
     }
 }
