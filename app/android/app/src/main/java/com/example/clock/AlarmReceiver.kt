@@ -2,6 +2,7 @@
 package com.example.clock
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,19 +13,33 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import java.util.Calendar
 
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
+
         val prefs = context.getSharedPreferences(
             "alarm_settings",
             Context.MODE_PRIVATE
         )
 
-        // Будильник одноразовый: после срабатывания отключаем его.
-        prefs.edit().putBoolean("enabled", false).apply()
+        // Проверяем, включён ли будильник
+        if (!prefs.getBoolean("enabled", false)) {
+            return
+        }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        // Показываем уведомление
+        showNotification(context)
+
+        // Планируем следующее срабатывание на завтра
+        scheduleNextAlarm(context, prefs)
+    }
+
+    private fun showNotification(context: Context) {
+
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -36,16 +51,17 @@ class AlarmReceiver : BroadcastReceiver() {
         val channelId = "clock_alarm"
 
         val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            ) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
             val channel = NotificationChannel(
                 channelId,
                 "Будильник",
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Уведомления будильника приложения Clock"
-            }
+            )
 
             notificationManager.createNotificationChannel(channel)
         }
@@ -56,22 +72,61 @@ class AlarmReceiver : BroadcastReceiver() {
             context,
             201,
             openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, channelId)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context)
         }
+
+        val notification = builder
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Будильник Clock")
-            .setContentText("Время! Ваш будильник сработал.")
+            .setContentText("Наступило установленное время!")
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .build()
 
         notificationManager.notify(100, notification)
+    }
+
+    private fun scheduleNextAlarm(
+        context: Context,
+        prefs: android.content.SharedPreferences
+    ) {
+
+        val hour = prefs.getInt("hour", 8)
+        val minute = prefs.getInt("minute", 0)
+
+        val calendar = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        val alarmManager =
+            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        val alarmIntent = Intent(context, AlarmReceiver::class.java)
+
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            200,
+            alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+        )
+
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            calendar.timeInMillis,
+            pendingIntent
+        )
     }
 }
