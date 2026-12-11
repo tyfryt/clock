@@ -17,7 +17,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
@@ -34,7 +33,9 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
             if (!granted) {
                 Toast.makeText(
                     this,
@@ -56,6 +57,7 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun createInterface() {
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 60, 40, 40)
@@ -78,17 +80,23 @@ class AlarmActivity : AppCompatActivity() {
 
         val chooseButton = Button(this).apply {
             text = "Выбрать время"
-            setOnClickListener { showTimePicker() }
+            setOnClickListener {
+                showTimePicker()
+            }
         }
 
         val setButton = Button(this).apply {
             text = "Установить будильник"
-            setOnClickListener { setAlarm() }
+            setOnClickListener {
+                setAlarm()
+            }
         }
 
         val cancelButton = Button(this).apply {
             text = "Отменить будильник"
-            setOnClickListener { cancelAlarm() }
+            setOnClickListener {
+                cancelAlarm()
+            }
         }
 
         layout.addView(title)
@@ -99,10 +107,12 @@ class AlarmActivity : AppCompatActivity() {
         layout.addView(cancelButton)
 
         setContentView(layout)
+
         updateTimeText()
     }
 
     private fun showTimePicker() {
+
         TimePickerDialog(
             this,
             { _, hour, minute ->
@@ -117,6 +127,7 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun updateTimeText() {
+
         timeText.text = String.format(
             Locale.getDefault(),
             "%02d:%02d",
@@ -126,7 +137,9 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun updateStatus() {
+
         val enabled = prefs.getBoolean("enabled", false)
+
         statusText.text = if (enabled) {
             "Будильник сохранён: ${
                 String.format(
@@ -142,6 +155,7 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun setAlarm() {
+
         val calendar = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, selectedHour)
             set(Calendar.MINUTE, selectedMinute)
@@ -159,6 +173,9 @@ class AlarmActivity : AppCompatActivity() {
             .putBoolean("enabled", true)
             .apply()
 
+        // Отменяем старый отложенный сигнал
+        cancelSnoozeAlarm()
+
         scheduleAlarm(calendar.timeInMillis)
 
         Toast.makeText(
@@ -171,7 +188,9 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun scheduleAlarm(timeInMillis: Long) {
-        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+
+        val alarmManager =
+            getSystemService(ALARM_SERVICE) as AlarmManager
 
         val intent = Intent(this, AlarmReceiver::class.java)
 
@@ -179,7 +198,8 @@ class AlarmActivity : AppCompatActivity() {
             this,
             200,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
         )
 
         alarmManager.setAndAllowWhileIdle(
@@ -190,7 +210,9 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun cancelAlarm() {
-        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+
+        val alarmManager =
+            getSystemService(ALARM_SERVICE) as AlarmManager
 
         val intent = Intent(this, AlarmReceiver::class.java)
 
@@ -198,11 +220,15 @@ class AlarmActivity : AppCompatActivity() {
             this,
             200,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
         )
 
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
+
+        // Отменяем также отложенный сигнал
+        cancelSnoozeAlarm()
 
         prefs.edit()
             .putBoolean("enabled", false)
@@ -217,9 +243,32 @@ class AlarmActivity : AppCompatActivity() {
         updateStatus()
     }
 
+    // Отмена сигнала, отложенного на 5 минут
+    private fun cancelSnoozeAlarm() {
+
+        val alarmManager =
+            getSystemService(ALARM_SERVICE) as AlarmManager
+
+        val intent = Intent(this, AlarmReceiver::class.java)
+
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            202,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+        )
+
+        alarmManager.cancel(pendingIntent)
+        pendingIntent.cancel()
+    }
+
     private fun requestNotificationPermission() {
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
+
+            if (
+                ContextCompat.checkSelfPermission(
                     this,
                     Manifest.permission.POST_NOTIFICATIONS
                 ) != PackageManager.PERMISSION_GRANTED

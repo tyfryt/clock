@@ -24,15 +24,9 @@ class AlarmReceiver : BroadcastReceiver() {
             Context.MODE_PRIVATE
         )
 
-        // Проверяем, включён ли будильник
-        if (!prefs.getBoolean("enabled", false)) {
-            return
-        }
+        if (!prefs.getBoolean("enabled", false)) return
 
-        // Показываем уведомление
         showNotification(context)
-
-        // Планируем следующее срабатывание на завтра
         scheduleNextAlarm(context, prefs)
     }
 
@@ -56,13 +50,11 @@ class AlarmReceiver : BroadcastReceiver() {
             ) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-
             val channel = NotificationChannel(
                 channelId,
                 "Будильник",
                 NotificationManager.IMPORTANCE_HIGH
             )
-
             notificationManager.createNotificationChannel(channel)
         }
 
@@ -72,6 +64,17 @@ class AlarmReceiver : BroadcastReceiver() {
             context,
             201,
             openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Действие для откладывания будильника
+        val snoozeIntent = Intent(context, SnoozeReceiver::class.java)
+
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            203,
+            snoozeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                     PendingIntent.FLAG_IMMUTABLE
         )
@@ -88,6 +91,11 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentTitle("Будильник Clock")
             .setContentText("Наступило установленное время!")
             .setContentIntent(contentIntent)
+            .addAction(
+                android.R.drawable.ic_lock_idle_alarm,
+                "Отложить на 5 минут",
+                snoozePendingIntent
+            )
             .setAutoCancel(true)
             .build()
 
