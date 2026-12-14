@@ -8,6 +8,8 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
@@ -27,15 +29,52 @@ class AlarmActivity : AppCompatActivity() {
 
     private lateinit var timeText: TextView
     private lateinit var statusText: TextView
+    private lateinit var ringtoneText: TextView
 
     private val prefs by lazy {
         getSharedPreferences("alarm_settings", Context.MODE_PRIVATE)
     }
 
+    private val ringtonePicker =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+
+            if (result.resultCode == RESULT_OK) {
+
+                val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) {
+                    result.data?.getParcelableExtra(
+                        RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
+                        Uri::class.java
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    result.data?.getParcelableExtra(
+                        RingtoneManager.EXTRA_RINGTONE_PICKED_URI
+                    )
+                }
+
+                if (uri != null) {
+                    prefs.edit()
+                        .putString("ringtone_uri", uri.toString())
+                        .apply()
+
+                    updateRingtoneText()
+
+                    Toast.makeText(
+                        this,
+                        "Мелодия сохранена",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
     private val notificationPermission =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
+
             if (!granted) {
                 Toast.makeText(
                     this,
@@ -53,6 +92,7 @@ class AlarmActivity : AppCompatActivity() {
 
         createInterface()
         updateStatus()
+        updateRingtoneText()
         requestNotificationPermission()
     }
 
@@ -75,13 +115,25 @@ class AlarmActivity : AppCompatActivity() {
 
         statusText = TextView(this).apply {
             textSize = 16f
-            setPadding(0, 10, 0, 30)
+            setPadding(0, 10, 0, 20)
+        }
+
+        ringtoneText = TextView(this).apply {
+            textSize = 16f
+            setPadding(0, 10, 0, 10)
         }
 
         val chooseButton = Button(this).apply {
             text = "Выбрать время"
             setOnClickListener {
                 showTimePicker()
+            }
+        }
+
+        val ringtoneButton = Button(this).apply {
+            text = "Выбрать мелодию"
+            setOnClickListener {
+                chooseRingtone()
             }
         }
 
@@ -102,7 +154,9 @@ class AlarmActivity : AppCompatActivity() {
         layout.addView(title)
         layout.addView(timeText)
         layout.addView(statusText)
+        layout.addView(ringtoneText)
         layout.addView(chooseButton)
+        layout.addView(ringtoneButton)
         layout.addView(setButton)
         layout.addView(cancelButton)
 
@@ -116,14 +170,69 @@ class AlarmActivity : AppCompatActivity() {
         TimePickerDialog(
             this,
             { _, hour, minute ->
+
                 selectedHour = hour
                 selectedMinute = minute
+
                 updateTimeText()
             },
             selectedHour,
             selectedMinute,
             true
         ).show()
+    }
+
+    private fun chooseRingtone() {
+
+        val currentUri = prefs.getString("ringtone_uri", null)
+
+        val intent = Intent(
+            RingtoneManager.ACTION_RINGTONE_PICKER
+        ).apply {
+
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_TYPE,
+                RingtoneManager.TYPE_ALARM
+            )
+
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_TITLE,
+                "Выбери мелодию будильника"
+            )
+
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,
+                true
+            )
+
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,
+                false
+            )
+
+            putExtra(
+                RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                currentUri?.let { Uri.parse(it) }
+            )
+        }
+
+        ringtonePicker.launch(intent)
+    }
+
+    private fun updateRingtoneText() {
+
+        val uri = prefs.getString("ringtone_uri", null)
+
+        ringtoneText.text = if (uri == null) {
+            "Мелодия: стандартная"
+        } else {
+            val ringtone = RingtoneManager.getRingtone(
+                this,
+                Uri.parse(uri)
+            )
+
+            "Мелодия: ${ringtone?.getTitle(this) ?: "Выбрана"}"
+        }
     }
 
     private fun updateTimeText() {
@@ -141,6 +250,7 @@ class AlarmActivity : AppCompatActivity() {
         val enabled = prefs.getBoolean("enabled", false)
 
         statusText.text = if (enabled) {
+
             "Будильник сохранён: ${
                 String.format(
                     Locale.getDefault(),
@@ -149,6 +259,7 @@ class AlarmActivity : AppCompatActivity() {
                     prefs.getInt("minute", 0)
                 )
             }"
+
         } else {
             "Будильник не установлен"
         }
@@ -157,6 +268,7 @@ class AlarmActivity : AppCompatActivity() {
     private fun setAlarm() {
 
         val calendar = Calendar.getInstance().apply {
+
             set(Calendar.HOUR_OF_DAY, selectedHour)
             set(Calendar.MINUTE, selectedMinute)
             set(Calendar.SECOND, 0)
@@ -172,9 +284,6 @@ class AlarmActivity : AppCompatActivity() {
             .putInt("minute", selectedMinute)
             .putBoolean("enabled", true)
             .apply()
-
-        // Отменяем старый отложенный сигнал
-        cancelSnoozeAlarm()
 
         scheduleAlarm(calendar.timeInMillis)
 
@@ -192,7 +301,10 @@ class AlarmActivity : AppCompatActivity() {
         val alarmManager =
             getSystemService(ALARM_SERVICE) as AlarmManager
 
-        val intent = Intent(this, AlarmReceiver::class.java)
+        val intent = Intent(
+            this,
+            AlarmReceiver::class.java
+        )
 
         val pendingIntent = PendingIntent.getBroadcast(
             this,
@@ -214,7 +326,10 @@ class AlarmActivity : AppCompatActivity() {
         val alarmManager =
             getSystemService(ALARM_SERVICE) as AlarmManager
 
-        val intent = Intent(this, AlarmReceiver::class.java)
+        val intent = Intent(
+            this,
+            AlarmReceiver::class.java
+        )
 
         val pendingIntent = PendingIntent.getBroadcast(
             this,
@@ -227,9 +342,6 @@ class AlarmActivity : AppCompatActivity() {
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
 
-        // Отменяем также отложенный сигнал
-        cancelSnoozeAlarm()
-
         prefs.edit()
             .putBoolean("enabled", false)
             .apply()
@@ -241,26 +353,6 @@ class AlarmActivity : AppCompatActivity() {
         ).show()
 
         updateStatus()
-    }
-
-    // Отмена сигнала, отложенного на 5 минут
-    private fun cancelSnoozeAlarm() {
-
-        val alarmManager =
-            getSystemService(ALARM_SERVICE) as AlarmManager
-
-        val intent = Intent(this, AlarmReceiver::class.java)
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            this,
-            202,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
     }
 
     private fun requestNotificationPermission() {

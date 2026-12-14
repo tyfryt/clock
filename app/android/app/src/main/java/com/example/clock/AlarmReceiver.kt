@@ -11,6 +11,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import java.util.Calendar
@@ -24,13 +27,19 @@ class AlarmReceiver : BroadcastReceiver() {
             Context.MODE_PRIVATE
         )
 
-        if (!prefs.getBoolean("enabled", false)) return
+        if (!prefs.getBoolean("enabled", false)) {
+            return
+        }
 
-        showNotification(context)
+        showNotification(context, prefs)
+
         scheduleNextAlarm(context, prefs)
     }
 
-    private fun showNotification(context: Context) {
+    private fun showNotification(
+        context: Context,
+        prefs: android.content.SharedPreferences
+    ) {
 
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -42,7 +51,18 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        val channelId = "clock_alarm"
+        val ringtoneString = prefs.getString(
+            "ringtone_uri",
+            null
+        )
+
+        val soundUri = ringtoneString?.let {
+            Uri.parse(it)
+        } ?: RingtoneManager.getDefaultUri(
+            RingtoneManager.TYPE_ALARM
+        )
+
+        val channelId = "clock_alarm_${soundUri.toString().hashCode()}"
 
         val notificationManager =
             context.getSystemService(
@@ -50,15 +70,33 @@ class AlarmReceiver : BroadcastReceiver() {
             ) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+
             val channel = NotificationChannel(
                 channelId,
                 "Будильник",
                 NotificationManager.IMPORTANCE_HIGH
-            )
+            ).apply {
+
+                description = "Уведомления будильника"
+
+                setSound(
+                    soundUri,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(
+                            AudioAttributes.CONTENT_TYPE_SONIFICATION
+                        )
+                        .build()
+                )
+            }
+
             notificationManager.createNotificationChannel(channel)
         }
 
-        val openIntent = Intent(context, AlarmActivity::class.java)
+        val openIntent = Intent(
+            context,
+            AlarmActivity::class.java
+        )
 
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -68,8 +106,10 @@ class AlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Действие для откладывания будильника
-        val snoozeIntent = Intent(context, SnoozeReceiver::class.java)
+        val snoozeIntent = Intent(
+            context,
+            SnoozeReceiver::class.java
+        )
 
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -83,7 +123,7 @@ class AlarmReceiver : BroadcastReceiver() {
             Notification.Builder(context, channelId)
         } else {
             @Suppress("DEPRECATION")
-            Notification.Builder(context)
+            Notification.Builder(context).setSound(soundUri)
         }
 
         val notification = builder
@@ -91,12 +131,12 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentTitle("Будильник Clock")
             .setContentText("Наступило установленное время!")
             .setContentIntent(contentIntent)
+            .setAutoCancel(true)
             .addAction(
-                android.R.drawable.ic_lock_idle_alarm,
+                0,
                 "Отложить на 5 минут",
                 snoozePendingIntent
             )
-            .setAutoCancel(true)
             .build()
 
         notificationManager.notify(100, notification)
@@ -111,7 +151,9 @@ class AlarmReceiver : BroadcastReceiver() {
         val minute = prefs.getInt("minute", 0)
 
         val calendar = Calendar.getInstance().apply {
+
             add(Calendar.DAY_OF_YEAR, 1)
+
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
@@ -121,7 +163,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val alarmManager =
             context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        val alarmIntent = Intent(context, AlarmReceiver::class.java)
+        val alarmIntent = Intent(
+            context,
+            AlarmReceiver::class.java
+        )
 
         val pendingIntent = PendingIntent.getBroadcast(
             context,
