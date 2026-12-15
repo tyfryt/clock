@@ -1,4 +1,3 @@
-
 package com.example.clock
 
 import android.Manifest
@@ -62,7 +61,14 @@ class AlarmReceiver : BroadcastReceiver() {
             RingtoneManager.TYPE_ALARM
         )
 
-        val channelId = "clock_alarm_${soundUri.toString().hashCode()}"
+        val vibrationEnabled = prefs.getBoolean(
+            "vibration_enabled",
+            true
+        )
+
+        // Отдельный канал нужен для каждого сочетания мелодии и вибрации.
+        val channelId =
+            "clock_alarm_${soundUri.toString().hashCode()}_${if (vibrationEnabled) "vib" else "silent"}"
 
         val notificationManager =
             context.getSystemService(
@@ -88,6 +94,12 @@ class AlarmReceiver : BroadcastReceiver() {
                         )
                         .build()
                 )
+
+                enableVibration(vibrationEnabled)
+
+                if (vibrationEnabled) {
+                    vibrationPattern = longArrayOf(0, 500, 300, 500)
+                }
             }
 
             notificationManager.createNotificationChannel(channel)
@@ -123,7 +135,15 @@ class AlarmReceiver : BroadcastReceiver() {
             Notification.Builder(context, channelId)
         } else {
             @Suppress("DEPRECATION")
-            Notification.Builder(context).setSound(soundUri)
+            Notification.Builder(context)
+                .setSound(soundUri)
+                .setDefaults(
+                    if (vibrationEnabled) {
+                        Notification.DEFAULT_VIBRATE
+                    } else {
+                        0
+                    }
+                )
         }
 
         val notification = builder

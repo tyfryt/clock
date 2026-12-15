@@ -1,4 +1,3 @@
-
 package com.example.clock
 
 import android.Manifest
@@ -14,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -123,6 +123,29 @@ class AlarmActivity : AppCompatActivity() {
             setPadding(0, 10, 0, 10)
         }
 
+        val vibrationSwitch = Switch(this).apply {
+            text = "Вибрация будильника"
+            isChecked = prefs.getBoolean("vibration_enabled", true)
+
+            setOnCheckedChangeListener { _, isChecked ->
+                prefs.edit()
+                    .putBoolean("vibration_enabled", isChecked)
+                    .apply()
+
+                val message = if (isChecked) {
+                    "Вибрация включена"
+                } else {
+                    "Вибрация выключена"
+                }
+
+                Toast.makeText(
+                    this@AlarmActivity,
+                    message,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
         val chooseButton = Button(this).apply {
             text = "Выбрать время"
             setOnClickListener {
@@ -155,6 +178,7 @@ class AlarmActivity : AppCompatActivity() {
         layout.addView(timeText)
         layout.addView(statusText)
         layout.addView(ringtoneText)
+        layout.addView(vibrationSwitch)
         layout.addView(chooseButton)
         layout.addView(ringtoneButton)
         layout.addView(setButton)
