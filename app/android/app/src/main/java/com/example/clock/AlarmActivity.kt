@@ -1,3 +1,4 @@
+
 package com.example.clock
 
 import android.Manifest
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -30,6 +32,7 @@ class AlarmActivity : AppCompatActivity() {
     private lateinit var timeText: TextView
     private lateinit var statusText: TextView
     private lateinit var ringtoneText: TextView
+    private lateinit var labelInput: EditText
 
     private val prefs by lazy {
         getSharedPreferences("alarm_settings", Context.MODE_PRIVATE)
@@ -123,6 +126,12 @@ class AlarmActivity : AppCompatActivity() {
             setPadding(0, 10, 0, 10)
         }
 
+        labelInput = EditText(this).apply {
+            hint = "Название будильника (например, Work)"
+            setSingleLine(true)
+            setText(prefs.getString("alarm_label", ""))
+        }
+
         val vibrationSwitch = Switch(this).apply {
             text = "Вибрация будильника"
             isChecked = prefs.getBoolean("vibration_enabled", true)
@@ -178,6 +187,7 @@ class AlarmActivity : AppCompatActivity() {
         layout.addView(timeText)
         layout.addView(statusText)
         layout.addView(ringtoneText)
+        layout.addView(labelInput)
         layout.addView(vibrationSwitch)
         layout.addView(chooseButton)
         layout.addView(ringtoneButton)
@@ -274,7 +284,6 @@ class AlarmActivity : AppCompatActivity() {
         val enabled = prefs.getBoolean("enabled", false)
 
         statusText.text = if (enabled) {
-
             "Будильник сохранён: ${
                 String.format(
                     Locale.getDefault(),
@@ -283,7 +292,6 @@ class AlarmActivity : AppCompatActivity() {
                     prefs.getInt("minute", 0)
                 )
             }"
-
         } else {
             "Будильник не установлен"
         }
@@ -306,6 +314,7 @@ class AlarmActivity : AppCompatActivity() {
         prefs.edit()
             .putInt("hour", selectedHour)
             .putInt("minute", selectedMinute)
+            .putString("alarm_label", labelInput.text.toString().trim())
             .putBoolean("enabled", true)
             .apply()
 

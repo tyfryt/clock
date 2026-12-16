@@ -1,3 +1,4 @@
+
 package com.example.clock
 
 import android.Manifest
@@ -66,7 +67,6 @@ class AlarmReceiver : BroadcastReceiver() {
             true
         )
 
-        // Отдельный канал нужен для каждого сочетания мелодии и вибрации.
         val channelId =
             "clock_alarm_${soundUri.toString().hashCode()}_${if (vibrationEnabled) "vib" else "silent"}"
 
@@ -131,6 +131,9 @@ class AlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE
         )
 
+        val alarmLabel = prefs.getString("alarm_label", "")?.trim().orEmpty()
+        val notificationTitle = alarmLabel.ifBlank { "Будильник Clock" }
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, channelId)
         } else {
@@ -148,7 +151,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Будильник Clock")
+            .setContentTitle(notificationTitle)
             .setContentText("Наступило установленное время!")
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
