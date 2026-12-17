@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private var stopwatchStart = 0L
     private var elapsedTime = 0L
     private var lapNumber = 0
+    private var lastLapTime = 0L
 
     private val clockUpdater = object : Runnable {
         override fun run() {
@@ -235,9 +236,11 @@ class MainActivity : AppCompatActivity() {
 
                     val currentTime = elapsedTime +
                             (System.currentTimeMillis() - stopwatchStart)
+                    val lapTime = currentTime - lastLapTime
+                    lastLapTime = currentTime
 
                     val lapText = TextView(this@MainActivity).apply {
-                        text = "Круг $lapNumber — ${formatStopwatch(currentTime)}"
+                        text = "Круг $lapNumber — ${formatStopwatch(lapTime)} (всего: ${formatStopwatch(currentTime)})"
                         textSize = 18f
                         setTextColor(themes[themeIndex][1])
                         setPadding(8, 8, 8, 8)
@@ -258,6 +261,7 @@ class MainActivity : AppCompatActivity() {
 
                 elapsedTime = 0L
                 lapNumber = 0
+                lastLapTime = 0L
 
                 stopwatchText.text = "00:00.00"
                 startButton.text = "Старт"
