@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -64,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     private var elapsedTime = 0L
     private var lapNumber = 0
     private var lastLapTime = 0L
+    private val lapRecords = mutableListOf<String>()
 
     private val clockUpdater = object : Runnable {
         override fun run() {
@@ -90,7 +92,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (stopwatchRunning) {
                 val current = elapsedTime +
-                        (System.currentTimeMillis() - stopwatchStart)
+                        (SystemClock.elapsedRealtime() - stopwatchStart)
 
                 stopwatchText.text = formatStopwatch(current)
                 handler.postDelayed(this, 30)
@@ -100,6 +102,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        digitalMode = savedInstanceState?.getBoolean("digital_mode") ?: false
+        stopwatchRunning = savedInstanceState?.getBoolean("stopwatch_running") ?: false
+        stopwatchStart = savedInstanceState?.getLong("stopwatch_start") ?: 0L
+        elapsedTime = savedInstanceState?.getLong("stopwatch_elapsed") ?: 0L
+        lapNumber = savedInstanceState?.getInt("stopwatch_lap_number") ?: 0
+        lastLapTime = savedInstanceState?.getLong("stopwatch_last_lap") ?: 0L
+        lapRecords.addAll(savedInstanceState?.getStringArrayList("stopwatch_laps") ?: arrayListOf())
 
         // Загружаем сохранённые настройки
         themeIndex = preferences.getInt("theme_index", 0)
@@ -111,7 +121,7 @@ class MainActivity : AppCompatActivity() {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 30, 24, 24)
+            setPadding(dp(24), dp(30), dp(24), dp(24))
             setBackgroundColor(themes[themeIndex][0])
         }
 
@@ -211,13 +221,13 @@ class MainActivity : AppCompatActivity() {
 
             setOnClickListener {
                 if (!stopwatchRunning) {
-                    stopwatchStart = System.currentTimeMillis()
+                    stopwatchStart = SystemClock.elapsedRealtime()
                     stopwatchRunning = true
                     handler.post(stopwatchUpdater)
                     text = "Пауза"
                 } else {
                     elapsedTime +=
-                        System.currentTimeMillis() - stopwatchStart
+                        SystemClock.elapsedRealtime() - stopwatchStart
 
                     stopwatchRunning = false
                     handler.removeCallbacks(stopwatchUpdater)
@@ -235,15 +245,18 @@ class MainActivity : AppCompatActivity() {
                     lapNumber++
 
                     val currentTime = elapsedTime +
-                            (System.currentTimeMillis() - stopwatchStart)
+                            (SystemClock.elapsedRealtime() - stopwatchStart)
                     val lapTime = currentTime - lastLapTime
                     lastLapTime = currentTime
 
+                    val lapRecord = "Круг $lapNumber — ${formatStopwatch(lapTime)} (всего: ${formatStopwatch(currentTime)})"
+                    lapRecords.add(lapRecord)
+
                     val lapText = TextView(this@MainActivity).apply {
-                        text = "Круг $lapNumber — ${formatStopwatch(lapTime)} (всего: ${formatStopwatch(currentTime)})"
+                        text = lapRecord
                         textSize = 18f
                         setTextColor(themes[themeIndex][1])
-                        setPadding(8, 8, 8, 8)
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
                     }
 
                     lapsContainer.addView(lapText)
@@ -267,6 +280,7 @@ class MainActivity : AppCompatActivity() {
                 startButton.text = "Старт"
 
                 lapsContainer.removeAllViews()
+                lapRecords.clear()
             }
         }
 
@@ -282,7 +296,7 @@ class MainActivity : AppCompatActivity() {
             clockView,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                550
+                dp(320)
             )
         )
 
@@ -305,8 +319,36 @@ class MainActivity : AppCompatActivity() {
 
         applyTheme()
         updateClockText()
+        clockView.visibility = if (digitalMode) View.GONE else View.VISIBLE
+        digitalTime.visibility = if (digitalMode) View.VISIBLE else View.GONE
+        refreshStopwatchUi()
+    }
 
+    override fun onResume() {
+        super.onResume()
+        handler.removeCallbacks(clockUpdater)
         handler.post(clockUpdater)
+        if (stopwatchRunning) {
+            handler.removeCallbacks(stopwatchUpdater)
+            handler.post(stopwatchUpdater)
+        }
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(clockUpdater)
+        handler.removeCallbacks(stopwatchUpdater)
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("digital_mode", digitalMode)
+        outState.putBoolean("stopwatch_running", stopwatchRunning)
+        outState.putLong("stopwatch_start", stopwatchStart)
+        outState.putLong("stopwatch_elapsed", elapsedTime)
+        outState.putInt("stopwatch_lap_number", lapNumber)
+        outState.putLong("stopwatch_last_lap", lastLapTime)
+        outState.putStringArrayList("stopwatch_laps", ArrayList(lapRecords))
+        super.onSaveInstanceState(outState)
     }
 
     // Сохранение настроек
@@ -360,19 +402,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshStopwatchUi() {
+        val currentTime = if (stopwatchRunning) {
+            elapsedTime + (SystemClock.elapsedRealtime() - stopwatchStart).coerceAtLeast(0L)
+        } else {
+            elapsedTime
+        }
+
+        stopwatchText.text = formatStopwatch(currentTime)
+        startButton.text = when {
+            stopwatchRunning -> "Пауза"
+            elapsedTime > 0L -> "Продолжить"
+            else -> "Старт"
+        }
+
+        lapsContainer.removeAllViews()
+        lapRecords.forEach { lapRecord ->
+            val lapText = TextView(this).apply {
+                text = lapRecord
+                textSize = 18f
+                setTextColor(themes[themeIndex][1])
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }
+            lapsContainer.addView(lapText)
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     // Формат секундомера
     private fun formatStopwatch(time: Long): String {
-        val minutes = time / 60000
-        val seconds = (time / 1000) % 60
-        val hundredths = (time % 1000) / 10
+        val hours = time / 3_600_000
+        val minutes = (time / 60_000) % 60
+        val seconds = (time / 1_000) % 60
+        val hundredths = (time % 1_000) / 10
 
-        return String.format(
-            Locale.getDefault(),
-            "%02d:%02d.%02d",
-            minutes,
-            seconds,
-            hundredths
-        )
+        return if (hours > 0) {
+            String.format(Locale.getDefault(), "%02d:%02d:%02d.%02d", hours, minutes, seconds, hundredths)
+        } else {
+            String.format(Locale.getDefault(), "%02d:%02d.%02d", minutes, seconds, hundredths)
+        }
     }
 
     override fun onDestroy() {

@@ -1,21 +1,23 @@
-
 package com.example.clock
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.PendingIntent
+import android.app.NotificationManager
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +35,7 @@ class AlarmActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var ringtoneText: TextView
     private lateinit var labelInput: EditText
+    private var exactAlarmButton: Button? = null
 
     private val prefs by lazy {
         getSharedPreferences("alarm_settings", Context.MODE_PRIVATE)
@@ -99,11 +102,16 @@ class AlarmActivity : AppCompatActivity() {
         requestNotificationPermission()
     }
 
+    override fun onResume() {
+        super.onResume()
+        updateExactAlarmButton()
+    }
+
     private fun createInterface() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 60, 40, 40)
+            setPadding(dp(24), dp(32), dp(24), dp(24))
         }
 
         val title = TextView(this).apply {
@@ -123,11 +131,11 @@ class AlarmActivity : AppCompatActivity() {
 
         ringtoneText = TextView(this).apply {
             textSize = 16f
-            setPadding(0, 10, 0, 10)
+            setPadding(0, dp(10), 0, dp(10))
         }
 
         labelInput = EditText(this).apply {
-            hint = "Название будильника (например, Work)"
+            hint = "Название будильника"
             setSingleLine(true)
             setText(prefs.getString("alarm_label", ""))
         }
@@ -169,6 +177,13 @@ class AlarmActivity : AppCompatActivity() {
             }
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            exactAlarmButton = Button(this).apply {
+                text = "Разрешить точные будильники"
+                setOnClickListener { openExactAlarmSettings() }
+            }
+        }
+
         val setButton = Button(this).apply {
             text = "Установить будильник"
             setOnClickListener {
@@ -191,10 +206,15 @@ class AlarmActivity : AppCompatActivity() {
         layout.addView(vibrationSwitch)
         layout.addView(chooseButton)
         layout.addView(ringtoneButton)
+        exactAlarmButton?.let { layout.addView(it) }
         layout.addView(setButton)
         layout.addView(cancelButton)
 
-        setContentView(layout)
+        val scrollView = ScrollView(this).apply {
+            isFillViewport = true
+            addView(layout)
+        }
+        setContentView(scrollView)
 
         updateTimeText()
     }
@@ -284,14 +304,11 @@ class AlarmActivity : AppCompatActivity() {
         val enabled = prefs.getBoolean("enabled", false)
 
         statusText.text = if (enabled) {
-            "Будильник сохранён: ${
-                String.format(
-                    Locale.getDefault(),
-                    "%02d:%02d",
-                    prefs.getInt("hour", 8),
-                    prefs.getInt("minute", 0)
-                )
-            }"
+
+            val savedLabel = prefs.getString("alarm_label", "")?.trim().orEmpty()
+            val labelText = if (savedLabel.isBlank()) "" else " — $savedLabel"
+            "Будильник сохранён: ${String.format(Locale.getDefault(), "%02d:%02d", prefs.getInt("hour", 8), prefs.getInt("minute", 0))}$labelText"
+
         } else {
             "Будильник не установлен"
         }
@@ -318,66 +335,30 @@ class AlarmActivity : AppCompatActivity() {
             .putBoolean("enabled", true)
             .apply()
 
-        scheduleAlarm(calendar.timeInMillis)
+        AlarmScheduler.cancel(this, AlarmScheduler.SNOOZE_REQUEST_CODE)
+        dismissAlarmNotification()
+        val exactScheduled = AlarmScheduler.scheduleAt(this, calendar.timeInMillis)
+        val message = if (exactScheduled) {
+            "Будильник установлен"
+        } else {
+            "Будильник установлен. Без разрешения Android может сработать с задержкой."
+        }
 
         Toast.makeText(
             this,
-            "Будильник установлен",
-            Toast.LENGTH_SHORT
+            message,
+            if (exactScheduled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
         ).show()
 
         updateStatus()
     }
 
-    private fun scheduleAlarm(timeInMillis: Long) {
-
-        val alarmManager =
-            getSystemService(ALARM_SERVICE) as AlarmManager
-
-        val intent = Intent(
-            this,
-            AlarmReceiver::class.java
-        )
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            this,
-            200,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            timeInMillis,
-            pendingIntent
-        )
-    }
 
     private fun cancelAlarm() {
-
-        val alarmManager =
-            getSystemService(ALARM_SERVICE) as AlarmManager
-
-        val intent = Intent(
-            this,
-            AlarmReceiver::class.java
-        )
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            this,
-            200,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
-
-        prefs.edit()
-            .putBoolean("enabled", false)
-            .apply()
+        prefs.edit().putBoolean("enabled", false).apply()
+        AlarmScheduler.cancel(this)
+        AlarmScheduler.cancel(this, AlarmScheduler.SNOOZE_REQUEST_CODE)
+        dismissAlarmNotification()
 
         Toast.makeText(
             this,
@@ -387,6 +368,54 @@ class AlarmActivity : AppCompatActivity() {
 
         updateStatus()
     }
+
+    private fun dismissAlarmNotification() {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(100)
+    }
+
+    private fun updateExactAlarmButton() {
+        val button = exactAlarmButton ?: return
+        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+        val exactAccessGranted = alarmManager.canScheduleExactAlarms()
+        button.text = if (exactAccessGranted) {
+            "Точные будильники разрешены"
+        } else {
+            "Разрешить точные будильники"
+        }
+
+        if (prefs.getBoolean("enabled", false)) {
+            // Recreate the saved alarm after returning from Settings. If exact access
+            // is unavailable, AlarmScheduler automatically uses the inexact fallback.
+            AlarmScheduler.scheduleNextDaily(
+                this,
+                prefs.getInt("hour", 8),
+                prefs.getInt("minute", 0)
+            )
+        }
+    }
+
+    private fun openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val alarmManager = getSystemService(ALARM_SERVICE) as AlarmManager
+        if (alarmManager.canScheduleExactAlarms()) {
+            Toast.makeText(this, "Точные будильники уже разрешены", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val requestIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        try {
+            startActivity(requestIntent)
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$packageName")
+            })
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     private fun requestNotificationPermission() {
 

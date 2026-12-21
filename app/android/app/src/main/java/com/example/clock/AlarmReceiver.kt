@@ -1,8 +1,6 @@
-
 package com.example.clock
 
 import android.Manifest
-import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,7 +14,6 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
-import java.util.Calendar
 
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -67,6 +64,7 @@ class AlarmReceiver : BroadcastReceiver() {
             true
         )
 
+        // Отдельный канал нужен для каждого сочетания мелодии и вибрации.
         val channelId =
             "clock_alarm_${soundUri.toString().hashCode()}_${if (vibrationEnabled) "vib" else "silent"}"
 
@@ -139,6 +137,7 @@ class AlarmReceiver : BroadcastReceiver() {
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context)
+                .setPriority(Notification.PRIORITY_MAX)
                 .setSound(soundUri)
                 .setDefaults(
                     if (vibrationEnabled) {
@@ -153,6 +152,8 @@ class AlarmReceiver : BroadcastReceiver() {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(notificationTitle)
             .setContentText("Наступило установленное время!")
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .addAction(
@@ -169,40 +170,8 @@ class AlarmReceiver : BroadcastReceiver() {
         context: Context,
         prefs: android.content.SharedPreferences
     ) {
-
         val hour = prefs.getInt("hour", 8)
         val minute = prefs.getInt("minute", 0)
-
-        val calendar = Calendar.getInstance().apply {
-
-            add(Calendar.DAY_OF_YEAR, 1)
-
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        val alarmManager =
-            context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
-        val alarmIntent = Intent(
-            context,
-            AlarmReceiver::class.java
-        )
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            200,
-            alarmIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                    PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
-            pendingIntent
-        )
+        AlarmScheduler.scheduleNextDaily(context, hour, minute)
     }
 }
